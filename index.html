@@ -1,0 +1,1856 @@
+<html lang="en"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Interactive Task Tree</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            height: 100vh;
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+        }
+        
+        .container {
+            width: 100vw;
+            height: 100vh;
+            overflow: auto;
+            position: relative;
+            cursor: default;
+        }
+        
+        .workspace {
+            width: 400vw;
+            height: 400vh;
+            position: relative;
+            background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.1) 1px, transparent 1px);
+            background-size: 40px 40px;
+            z-index: 1;
+        }
+        
+        .workspace.panning {
+            cursor: grabbing !important;
+        }
+        
+        .node {
+            position: absolute;
+            padding: 15px 25px;
+            border-radius: 12px;
+            cursor: move;
+            user-select: none;
+            transition: transform 0.2s, box-shadow 0.2s;
+            min-width: 120px;
+            text-align: center;
+            font-size: 14px;
+            z-index: 100;
+            color: white;
+            white-space: pre-line;
+        }
+        
+        .node:hover { transform: scale(1.05); }
+        
+        .node.selected {
+            box-shadow: 0 0 0 3px #fbbf24, 0 0 20px #fbbf24 !important;
+            z-index: 200;
+        }
+        
+        .node.goal {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-size: 18px;
+            font-weight: bold;
+            padding: 20px 30px;
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+        
+        .node.category {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            font-weight: bold;
+            box-shadow: 0 8px 25px rgba(240, 147, 251, 0.4);
+        }
+        
+        .node.project {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+        }
+        
+        .node.task {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            font-size: 13px;
+            padding: 8px 16px;
+        }
+        
+        .controls {
+            position: fixed;
+            bottom: 80px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 15px;
+            min-width: 280px;
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+        
+        .controls.minimized {
+            transform: translateY(calc(100% + 80px));
+        }
+        
+        .control-section {
+            margin-bottom: 20px;
+        }
+        
+        .control-section:last-of-type {
+            margin-bottom: 0;
+        }
+        
+        .control-section h4 {
+            font-size: 16px;
+            margin-bottom: 12px;
+            color: #f0f0f0;
+        }
+        
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        
+        .btn-row:last-child {
+            margin-bottom: 0;
+        }
+        
+        .toggle-btn {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            padding: 12px 30px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+            z-index: 1001;
+        }
+        
+        .toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(-50%) translateY(-2px);
+        }
+        
+        .zoom-display {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+            padding: 12px 20px;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: bold;
+            color: #667eea;
+            z-index: 1000;
+        }
+        
+        .frame-btn {
+            position: fixed;
+            bottom: 20px;
+            left: 120px;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+        
+        .frame-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateY(-2px);
+        }
+        
+        .status-bar {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.8);
+            z-index: 1000;
+        }
+        
+        .context-menu {
+            position: fixed;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            border-radius: 8px;
+            padding: 8px 0;
+            min-width: 150px;
+            z-index: 10000;
+            display: none;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .context-menu-item {
+            padding: 8px 16px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: background 0.2s;
+            color: white;
+        }
+        
+        .context-menu-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .context-menu-separator {
+            height: 1px;
+            background: rgba(255, 255, 255, 0.2);
+            margin: 4px 0;
+        }
+        
+        .help-panel {
+            position: fixed;
+            bottom: 80px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 15px;
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.9);
+            min-width: 280px;
+            z-index: 1000;
+            transition: transform 0.3s ease;
+        }
+        
+        .help-panel.minimized {
+            transform: translateY(calc(100% + 80px));
+        }
+        
+        .help-panel h4 {
+            margin-bottom: 12px;
+            color: #667eea;
+            font-size: 16px;
+        }
+        
+        .help-panel ul {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+        
+        .help-panel li {
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .help-panel kbd {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-family: monospace;
+            min-width: fit-content;
+            font-weight: bold;
+        }
+        
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.3s;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px);
+        }
+        
+        .goal-btn { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .category-btn { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        
+        
+        .selection-box {
+            position: absolute;
+            border: 2px dashed rgba(255, 255, 255, 0.8);
+            background: rgba(255, 255, 255, 0.1);
+            pointer-events: none;
+            z-index: 9999;
+        }
+        
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 1;
+            width: 400vw;
+            height: 400vh;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="container" style="">
+        <canvas id="canvas" width="7680" height="3676" style="transform: scale(0.7); transform-origin: 0px 0px;"></canvas>
+        <div class="workspace" id="workspace" style="transform: scale(0.7); transform-origin: 0px 0px;">
+            <!-- Main Goal -->
+            <div class="node goal selected" style="left: 3782.5px; top: 1280px;" id="node-0" contenteditable="true" data-offset-x="138.83333333333348" data-offset-y="42.833333333333485">Blender 2 Course Success<br>Sept 3 - Dec 17, 2024</div>
+            
+            <!-- Categories -->
+            <div class="node category" style="left: 3467.5px; top: 1431px;" id="node-1" contenteditable="true" data-offset-x="60.15384615384619" data-offset-y="45.53846153846143">📋 Pre-Course Prep<br>Due: Aug 30</div>
+            
+            <div class="node category" style="left: 3831.5px; top: 1532px;" id="node-2" contenteditable="true" data-offset-x="75.92307692307713" data-offset-y="60.76923076923072">📚 Weekly Modules<br>15 Weeks</div>
+            
+            <div class="node category" style="left: 4138.5px; top: 1444px;" id="node-3" contenteditable="true" data-offset-x="95.57142857142844" data-offset-y="28.142857142857338">🔄 Ongoing Management</div>
+            
+            <!-- Pre-Course Projects -->
+            <div class="node project" style="left: 2843.5px; top: 1341px; border: 3px solid rgb(239, 68, 68);" id="node-4" contenteditable="true" data-offset-x="684.1538461538462" data-offset-y="135.53846153846143">Course Infrastructure<br>Due: Aug 25</div>
+            
+            <div class="node project" style="left: 2854.5px; top: 1554px; border: 3px solid rgb(239, 68, 68);" id="node-5" contenteditable="true" data-offset-x="673.1538461538462" data-offset-y="-77.46153846153857">Demo Preparation<br>Due: Aug 30</div>
+            
+            <!-- Pre-Course Tasks -->
+            <div class="node task" style="left: 2645.5px; top: 1470px;" id="node-6" contenteditable="true" data-offset-x="882.1538461538462" data-offset-y="6.5384615384614335">Update syllabus</div>
+            
+            <div class="node task" style="left: 2931.5px; top: 1467px;" id="node-7" contenteditable="true" data-offset-x="596.1538461538462" data-offset-y="9.538461538461434">Setup LMS modules</div>
+            
+            <div class="node task" style="left: 2791.5px; top: 1468px;" id="node-8" contenteditable="true" data-offset-x="736.1538461538462" data-offset-y="8.538461538461434">Install software</div>
+            
+            <div class="node task" style="left: 3097.5px; top: 1467px;" id="node-9" contenteditable="true" data-offset-x="430.1538461538462" data-offset-y="9.538461538461434">Test VR setup</div>
+            
+            <div class="node task" style="left: 2635.5px; top: 1663px;" id="node-10" contenteditable="true" data-offset-x="892.1538461538462" data-offset-y="-186.46153846153857">Week 1 demo file</div>
+            
+            <div class="node task" style="left: 3151.5px; top: 1657px;" id="node-11" contenteditable="true" data-offset-x="376.1538461538462" data-offset-y="-180.46153846153857">Create rubrics</div>
+            
+            <div class="node task" style="left: 2810.5px; top: 1659px;" id="node-12" contenteditable="true" data-offset-x="717.1538461538462" data-offset-y="-182.46153846153857">Ice breaker prep</div>
+            
+            <div class="node task" style="left: 2970.5px; top: 1657px;" id="node-13" contenteditable="true" data-offset-x="557.1538461538462" data-offset-y="-180.46153846153857">Installation tutorial</div>
+            
+            <!-- Weekly Module Projects - First Row -->
+            <div class="node project" style="left: 3193.5px; top: 1814px;" id="node-14" contenteditable="true" data-offset-x="93.28571428571468" data-offset-y="52.14285714285734">Week 1-3<br>Foundation</div>
+            
+            <div class="node project" style="left: 3348.5px; top: 1964px;" id="node-15" contenteditable="true" data-offset-x="116.83333333333348" data-offset-y="67.83333333333348">Week 4-6<br>Materials &amp; Detail</div>
+            
+            <div class="node project" style="left: 3605.5px; top: 1962px; border: 3px solid rgb(245, 158, 11);" id="node-16" contenteditable="true" data-offset-x="97.46153846153811" data-offset-y="46.92307692307668">Week 7<br>MIDTERM</div>
+            
+            <!-- Weekly Module Projects - Second Row -->
+            <div class="node project" style="left: 3855.5px; top: 1957px;" id="node-17" contenteditable="true" data-offset-x="70.42857142857156" data-offset-y="38.28571428571422">Week 8-10<br>Animation</div>
+            
+            <div class="node project" style="left: 4110.5px; top: 1966px;" id="node-18" contenteditable="true" data-offset-x="35.14285714285779" data-offset-y="46.571428571428896">Week 11-12<br>Advanced FX</div>
+            
+            <div class="node project" style="left: 4337.5px; top: 1972px;" id="node-19" contenteditable="true" data-offset-x="94.90909090909008" data-offset-y="37.454545454545496">Week 13-14<br>AI &amp; Rendering</div>
+            
+            <div class="node project" style="left: 4603.5px; top: 1975px; border: 3px solid rgb(239, 68, 68);" id="node-20" contenteditable="true" data-offset-x="41.727272727272066" data-offset-y="60">Week 15<br>FINALS</div>
+            
+            <!-- Week 1-3 Tasks -->
+            <div class="node task" style="left: 3120.5px; top: 1958px;" id="node-21" contenteditable="true" data-offset-x="89.71428571428578" data-offset-y="49.57142857142867">Review setup</div>
+            
+            <div class="node task" style="left: 3185.5px; top: 2023px;" id="node-22" contenteditable="true" data-offset-x="51.42857142857156" data-offset-y="25.57142857142867">Modifier demo</div>
+            
+            <div class="node task" style="left: 3134.5px; top: 2102px;" id="node-23" contenteditable="true" data-offset-x="54" data-offset-y="40.571428571428896">Rim project</div>
+            
+            <div class="node task" style="left: 3188.5px; top: 2174px;" id="node-24" contenteditable="true" data-offset-x="73.71428571428578" data-offset-y="28.857142857143117">Hard surface</div>
+            
+            <!-- Week 4-6 Tasks -->
+            <div class="node task" style="left: 3363.5px; top: 2104px;" id="node-25" contenteditable="true" data-offset-x="78" data-offset-y="36">Materials demo</div>
+            
+            <div class="node task" style="left: 3364.5px; top: 2277px;" id="node-26" contenteditable="true" data-offset-x="109" data-offset-y="43">UV mapping</div>
+            
+            <div class="node task" style="left: 3362.5px; top: 2360px;" id="node-27" contenteditable="true" data-offset-x="93" data-offset-y="22">VR Review 1</div>
+            
+            <div class="node task" style="left: 3364.5px; top: 2191px;" id="node-28" contenteditable="true" data-offset-x="85" data-offset-y="47">Detail parts</div>
+            
+            <!-- Week 7 Tasks -->
+            <div class="node task" style="left: 3579.5px; top: 2095px;" id="node-29" contenteditable="true" data-offset-x="56.63636363636351" data-offset-y="27.909090909090537">Environment</div>
+            
+            <div class="node task" style="left: 3657.5px; top: 2165px;" id="node-30" contenteditable="true" data-offset-x="72.99999999999955" data-offset-y="5.363636363636033">3 Renders</div>
+            
+            <!-- Week 8-10 Tasks -->
+            <div class="node task" style="left: 3862.5px; top: 2178px;" id="node-31" contenteditable="true" data-offset-x="85.69230769230762" data-offset-y="17.15384615384619">Rigging demo</div>
+            
+            <div class="node task" style="left: 3860.5px; top: 2342px;" id="node-32" contenteditable="true" data-offset-x="34" data-offset-y="37.46153846153857">Animation basics</div>
+            
+            <div class="node task" style="left: 3863.5px; top: 2094px;" id="node-33" contenteditable="true" data-offset-x="85.53846153846143" data-offset-y="37.92307692307668">Camera work</div>
+            
+            <div class="node task" style="left: 3864.5px; top: 2265px;" id="node-34" contenteditable="true" data-offset-x="70.38461538461524" data-offset-y="31.230769230769056">VR Review 2</div>
+            
+            <!-- Week 11-12 Tasks -->
+            <div class="node task" style="left: 4144.5px; top: 2171px;" id="node-35" contenteditable="true" data-offset-x="53.63636363636306" data-offset-y="27.909090909090537">Lighting moods</div>
+            
+            <div class="node task" style="left: 4083.5px; top: 2094px;" id="node-36" contenteditable="true" data-offset-x="74.54545454545405" data-offset-y="39.36363636363603">Physics sims</div>
+            
+            <!-- Week 13-14 Tasks -->
+            <div class="node task" style="left: 4321.5px; top: 2087px;" id="node-37" contenteditable="true" data-offset-x="70.45454545454504" data-offset-y="28.636363636363512">AI tools</div>
+            
+            <div class="node task" style="left: 4401.5px; top: 2159px;" id="node-38" contenteditable="true" data-offset-x="49.09090909090901" data-offset-y="29">Render optimize</div>
+            
+            <!-- Week 15 Tasks -->
+            <div class="node task" style="left: 4647.5px; top: 2160px;" id="node-39" contenteditable="true" data-offset-x="84.72727272727207" data-offset-y="33.63636363636351">Final animation</div>
+            
+            <div class="node task" style="left: 4591.5px; top: 2084px;" id="node-40" contenteditable="true" data-offset-x="87.90909090909008" data-offset-y="48">Presentations</div>
+            
+            <!-- Ongoing Management Projects -->
+            <div class="node project" style="left: 4609.5px; top: 1541px;" id="node-41" contenteditable="true" data-offset-x="94.72727272727207" data-offset-y="-155.63636363636374">Weekly Admin</div>
+            
+            <div class="node project" style="left: 4614.5px; top: 1363px;" id="node-42" contenteditable="true" data-offset-x="89.72727272727207" data-offset-y="22.36363636363626">Assessment</div>
+            
+            <!-- Ongoing Tasks -->
+            <div class="node task" style="left: 4627.5px; top: 1634px;" id="node-43" contenteditable="true" data-offset-x="76.72727272727207" data-offset-y="-248.63636363636374">Attendance</div>
+            
+            <div class="node task" style="left: 4913.5px; top: 1636px;" id="node-44" contenteditable="true" data-offset-x="-209.27272727272793" data-offset-y="-250.63636363636374">Office hours</div>
+            
+            <div class="node task" style="left: 4479.5px; top: 1632px;" id="node-45" contenteditable="true" data-offset-x="224.72727272727207" data-offset-y="-246.63636363636374">Email responses</div>
+            
+            <div class="node task" style="left: 4763.5px; top: 1633px;" id="node-46" contenteditable="true" data-offset-x="-59.272727272727934" data-offset-y="-247.63636363636374">Weekly backups</div>
+            
+            <div class="node task" style="left: 4490.5px; top: 1447px;" id="node-47" contenteditable="true" data-offset-x="213.72727272727207" data-offset-y="-61.63636363636374">Grading (7-day)</div>
+            
+            <div class="node task" style="left: 4771.5px; top: 1449px;" id="node-48" contenteditable="true" data-offset-x="-67.27272727272793" data-offset-y="-63.63636363636374">Progress tracking</div>
+            
+            <div class="node task" style="left: 4630.5px; top: 1450px;" id="node-49" contenteditable="true" data-offset-x="73.72727272727207" data-offset-y="-64.63636363636374">Feedback notes</div>
+            
+            <div class="node task" style="left: 4924.5px; top: 1449px;" id="node-50" contenteditable="true" data-offset-x="-220.27272727272793" data-offset-y="-63.63636363636374">Resource dev</div>
+        </div>
+    </div>
+    <canvas id="canvas"></canvas>
+    
+    <!-- Controls matching your screenshot exactly -->
+    <div class="controls" id="controls">
+        <div class="control-section">
+            <h4>Add Elements</h4>
+            <div class="btn-row">
+                <button class="goal-btn" onclick="addNode('goal')">+ Goal</button>
+                <button class="category-btn" onclick="addNode('category')">+ Category</button>
+            </div>
+            <div class="btn-row">
+                <button onclick="addNode('project')">+ Project</button>
+                <button onclick="addNode('task')">+ Task</button>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <h4>Priority</h4>
+            <div class="btn-row">
+                <button onclick="setPriority('normal')" id="priority-normal">Normal</button>
+                <button onclick="setPriority('high')" id="priority-high">High</button>
+                <button onclick="setPriority('urgent')" id="priority-urgent">Urgent</button>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <h4>Actions</h4>
+            <div class="btn-row">
+                <button onclick="exportData()">Export Data</button>
+                <button onclick="exportHTML()">Export as HTML</button>
+            </div>
+            <div class="btn-row">
+                <button onclick="saveLayout()">Save Layout</button>
+                <button onclick="loadLayout()">Load Layout</button>
+            </div>
+            <div class="btn-row">
+                <button onclick="clearAll()">Clear All</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Controls help panel on the right -->
+    <div class="help-panel">
+        <h4>🎮 Controls</h4>
+        <ul>
+            <li><kbd>Click</kbd> Select node</li>
+            <li><kbd>Drag Box</kbd> Select multiple</li>
+            <li><kbd>Shift+Click</kbd> Add to selection</li>
+            <li><kbd>Double-click</kbd> Edit text</li>
+            <li><kbd>Drag</kbd> Move selected</li>
+            <li><kbd>Ctrl+Drag</kbd> Connect nodes</li>
+            <li><kbd>Right-click</kbd> Context menu</li>
+            <li><kbd>Delete</kbd> Remove selected</li>
+            <li><kbd>Ctrl+A</kbd> Select all</li>
+            <li><kbd>Esc</kbd> Cancel/Deselect</li>
+            <li><kbd>Ctrl+S</kbd> Quick save</li>
+            <li><kbd>Ctrl+Z</kbd> Undo last action</li>
+            <li><kbd>Space</kbd> Frame to view</li>
+            <li><kbd>Middle Mouse</kbd> Pan view</li>
+            <li><kbd>Scroll</kbd> Zoom in/out</li>
+        </ul>
+    </div>
+    
+    <!-- Toggle Button centered at bottom -->
+    <button class="toggle-btn" onclick="toggleControls()">▼ Hide Controls</button>
+    
+    <!-- Zoom Display bottom left -->
+    <div class="zoom-display" id="zoomDisplay">70%</div>
+    
+    <!-- Frame to View button -->
+    <button class="frame-btn" onclick="frameToView()">⊡ Frame to View</button>
+    
+    <!-- Status Bar bottom right -->
+    <div class="status-bar" id="status">Nodes: 51 | Connections: 56</div>
+    
+    <!-- Context Menu -->
+    <div class="context-menu" id="contextMenu" style="display: none;">
+        <div class="context-menu-item" onclick="duplicateNode()">Duplicate</div>
+        <div class="context-menu-item" onclick="deleteNode()">Delete</div>
+        <div class="context-menu-separator"></div>
+        <div class="context-menu-item" onclick="changeNodeType('goal')">Change to Goal</div>
+        <div class="context-menu-item" onclick="changeNodeType('category')">Change to Category</div>
+        <div class="context-menu-item" onclick="changeNodeType('project')">Change to Project</div>
+        <div class="context-menu-item" onclick="changeNodeType('task')">Change to Task</div>
+    </div>
+    
+    <script>
+        // Global state
+        let nodes = new Map();
+        let connections = [];
+        let selectedNode = null;
+        let selectedNodes = new Set();
+        let contextNode = null;
+        let isDragging = false;
+        let isConnecting = false;
+        let connectionStart = null;
+        let isPanning = false;
+        let panStart = { x: 0, y: 0 };
+        let nodeIdCounter = 0;
+        let zoomLevel = 1;
+        let undoStack = [];
+        let maxUndoSteps = 50;
+        let isSelecting = false;
+        let selectionStart = { x: 0, y: 0 };
+        let selectionBox = null;
+
+        // Update zoom display
+        function updateZoomDisplay() {
+            const percent = Math.round(zoomLevel * 100);
+            document.getElementById('zoomDisplay').textContent = percent + '%';
+        }
+
+        // Canvas setup
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const workspace = document.getElementById('workspace');
+        const container = document.getElementById('container');
+
+        function resizeCanvas() {
+            // Set canvas to match workspace size
+            canvas.width = window.innerWidth * 4; // 400vw
+            canvas.height = window.innerHeight * 4; // 400vh
+            drawConnections();
+        }
+
+        function setupEventListeners() {
+            // Container events for panning
+            container.addEventListener('mousedown', handleContainerMouseDown);
+            
+            // Workspace events
+            workspace.addEventListener('contextmenu', handleContextMenu);
+            
+            // Container events for scrolling and wheel
+            container.addEventListener('wheel', handleWheel, { passive: false });
+            container.addEventListener('scroll', () => {
+                drawConnections();
+            });
+            
+            // Document events
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', handleMouseUp);
+            document.addEventListener('keydown', handleKeyDown);
+            document.addEventListener('keyup', handleKeyUp);
+            document.addEventListener('click', handleDocumentClick);
+            
+            // Prevent spacebar from scrolling the page
+            window.addEventListener('keydown', (e) => {
+                if (e.key === ' ' && e.target === document.body) {
+                    e.preventDefault();
+                }
+            });
+            
+            // Prevent middle mouse button default behavior
+            document.addEventListener('mousedown', (e) => {
+                if (e.button === 1) {
+                    e.preventDefault();
+                }
+            });
+            
+            // Prevent text selection while dragging
+            document.addEventListener('selectstart', (e) => {
+                if (isDragging || isConnecting || isPanning) e.preventDefault();
+            });
+        }
+
+        function handleContainerMouseDown(e) {
+            // Check for middle mouse button for panning
+            if (e.button === 1) {
+                e.preventDefault();
+                isPanning = true;
+                panStart = { x: e.clientX, y: e.clientY };
+                container.style.cursor = 'grabbing';
+                return;
+            }
+            
+            // Check if clicking on a node
+            const node = e.target.closest('.node');
+            
+            if (!node && (e.target === workspace || e.target === container)) {
+                // Start selection box if left mouse button
+                if (e.button === 0) {
+                    e.preventDefault();
+                    deselectAll();
+                    isSelecting = true;
+                    
+                    const containerRect = container.getBoundingClientRect();
+                    const scrollX = container.scrollLeft;
+                    const scrollY = container.scrollTop;
+                    
+                    selectionStart = {
+                        x: (e.clientX - containerRect.left + scrollX) / zoomLevel,
+                        y: (e.clientY - containerRect.top + scrollY) / zoomLevel
+                    };
+                    
+                    // Create selection box
+                    selectionBox = document.createElement('div');
+                    selectionBox.className = 'selection-box';
+                    selectionBox.style.left = selectionStart.x + 'px';
+                    selectionBox.style.top = selectionStart.y + 'px';
+                    selectionBox.style.width = '0px';
+                    selectionBox.style.height = '0px';
+                    workspace.appendChild(selectionBox);
+                }
+            }
+        }
+
+        function handleWheel(e) {
+            e.preventDefault();
+            
+            const rect = container.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            
+            // Get the current scroll position
+            const scrollX = container.scrollLeft;
+            const scrollY = container.scrollTop;
+            
+            // Calculate the point in workspace coordinates
+            const pointX = (mouseX + scrollX) / zoomLevel;
+            const pointY = (mouseY + scrollY) / zoomLevel;
+            
+            // Calculate new zoom level
+            const currentPercent = Math.round(zoomLevel * 100);
+            const roundedPercent = Math.round(currentPercent / 5) * 5;
+            
+            let newPercent;
+            if (e.deltaY > 0) {
+                newPercent = Math.max(30, roundedPercent - 5);
+            } else {
+                newPercent = Math.min(300, roundedPercent + 5);
+            }
+            
+            const newZoom = newPercent / 100;
+            
+            if (newZoom !== zoomLevel) {
+                const zoomDelta = newZoom / zoomLevel;
+                zoomLevel = newZoom;
+                
+                // Apply zoom to both workspace and canvas
+                workspace.style.transform = `scale(${zoomLevel})`;
+                workspace.style.transformOrigin = '0 0';
+                canvas.style.transform = `scale(${zoomLevel})`;
+                canvas.style.transformOrigin = '0 0';
+                
+                // Adjust scroll to keep the mouse position stable
+                const newScrollX = pointX * zoomLevel - mouseX;
+                const newScrollY = pointY * zoomLevel - mouseY;
+                
+                container.scrollLeft = newScrollX;
+                container.scrollTop = newScrollY;
+                
+                updateZoomDisplay();
+                
+                // Wait for browser to apply transforms
+                requestAnimationFrame(() => {
+                    drawConnections();
+                });
+            }
+        }
+
+        function handleNodeMouseDown(e, node) {
+            if (e.button === 0) {
+                // Check if shift is held for adding to selection
+                if (e.shiftKey) {
+                    e.preventDefault();
+                    if (selectedNodes.has(node)) {
+                        selectedNodes.delete(node);
+                        node.classList.remove('selected');
+                    } else {
+                        selectNode(node, true);
+                    }
+                    return;
+                }
+                
+                // If node is not in current selection, select only this node
+                if (!selectedNodes.has(node)) {
+                    deselectAll();
+                    selectNode(node);
+                }
+                
+                if (e.ctrlKey || e.metaKey) {
+                    // Start connection
+                    e.preventDefault();
+                    isConnecting = true;
+                    connectionStart = node;
+                    node.classList.add('connecting');
+                    node.style.animation = 'pulse 1s infinite';
+                } else if (!node.isEditing) {
+                    // Start dragging only if not editing
+                    e.preventDefault();
+                    isDragging = true;
+                    
+                    // Store offset for each selected node
+                    const containerRect = container.getBoundingClientRect();
+                    const scrollX = container.scrollLeft;
+                    const scrollY = container.scrollTop;
+                    const workspaceX = (e.clientX - containerRect.left + scrollX) / zoomLevel;
+                    const workspaceY = (e.clientY - containerRect.top + scrollY) / zoomLevel;
+                    
+                    selectedNodes.forEach(n => {
+                        const currentLeft = parseInt(n.style.left);
+                        const currentTop = parseInt(n.style.top);
+                        
+                        // Store original position for undo
+                        n.dataset.oldLeft = n.style.left;
+                        n.dataset.oldTop = n.style.top;
+                        n.dataset.offsetX = workspaceX - currentLeft;
+                        n.dataset.offsetY = workspaceY - currentTop;
+                    });
+                }
+            }
+        }
+
+        function handleMouseMove(e) {
+            if (isDragging && selectedNodes.size > 0) {
+                const containerRect = container.getBoundingClientRect();
+                const scrollX = container.scrollLeft;
+                const scrollY = container.scrollTop;
+                
+                const workspaceX = (e.clientX - containerRect.left + scrollX) / zoomLevel;
+                const workspaceY = (e.clientY - containerRect.top + scrollY) / zoomLevel;
+                
+                selectedNodes.forEach(node => {
+                    const x = workspaceX - parseFloat(node.dataset.offsetX);
+                    const y = workspaceY - parseFloat(node.dataset.offsetY);
+                    
+                    node.style.left = Math.max(0, x) + 'px';
+                    node.style.top = Math.max(0, y) + 'px';
+                });
+                
+                drawConnections();
+            } else if (isConnecting && connectionStart) {
+                drawConnections();
+                drawConnectionPreview(e);
+            } else if (isPanning) {
+                const dx = e.clientX - panStart.x;
+                const dy = e.clientY - panStart.y;
+                
+                container.scrollLeft -= dx;
+                container.scrollTop -= dy;
+                
+                panStart = { x: e.clientX, y: e.clientY };
+            } else if (isSelecting && selectionBox) {
+                // Update selection box
+                const containerRect = container.getBoundingClientRect();
+                const scrollX = container.scrollLeft;
+                const scrollY = container.scrollTop;
+                
+                const currentX = (e.clientX - containerRect.left + scrollX) / zoomLevel;
+                const currentY = (e.clientY - containerRect.top + scrollY) / zoomLevel;
+                
+                const left = Math.min(selectionStart.x, currentX);
+                const top = Math.min(selectionStart.y, currentY);
+                const width = Math.abs(currentX - selectionStart.x);
+                const height = Math.abs(currentY - selectionStart.y);
+                
+                selectionBox.style.left = left + 'px';
+                selectionBox.style.top = top + 'px';
+                selectionBox.style.width = width + 'px';
+                selectionBox.style.height = height + 'px';
+                
+                // Check which nodes are inside the selection box
+                const selectionRect = {
+                    left: left,
+                    top: top,
+                    right: left + width,
+                    bottom: top + height
+                };
+                
+                document.querySelectorAll('.node').forEach(node => {
+                    const nodeLeft = parseInt(node.style.left);
+                    const nodeTop = parseInt(node.style.top);
+                    const nodeRight = nodeLeft + node.offsetWidth;
+                    const nodeBottom = nodeTop + node.offsetHeight;
+                    
+                    // Check if node intersects with selection box
+                    if (nodeLeft < selectionRect.right &&
+                        nodeRight > selectionRect.left &&
+                        nodeTop < selectionRect.bottom &&
+                        nodeBottom > selectionRect.top) {
+                        if (!selectedNodes.has(node)) {
+                            selectNode(node, true);
+                        }
+                    } else {
+                        if (selectedNodes.has(node)) {
+                            selectedNodes.delete(node);
+                            node.classList.remove('selected');
+                        }
+                    }
+                });
+            }
+        }
+
+        function handleMouseUp(e) {
+            if (isConnecting && connectionStart) {
+                const targetElement = document.elementFromPoint(e.clientX, e.clientY);
+                const targetNode = targetElement?.closest('.node');
+                
+                if (targetNode && targetNode !== connectionStart) {
+                    createConnection(connectionStart, targetNode);
+                }
+                
+                connectionStart.classList.remove('connecting');
+                connectionStart.style.animation = '';
+                connectionStart = null;
+                isConnecting = false;
+            }
+            
+            if (isDragging && selectedNodes.size > 0) {
+                // Save move action for undo for all moved nodes
+                const movedNodes = [];
+                selectedNodes.forEach(node => {
+                    if (node.dataset.oldLeft && node.dataset.oldTop) {
+                        const newLeft = node.style.left;
+                        const newTop = node.style.top;
+                        
+                        // Only save if position actually changed
+                        if (newLeft !== node.dataset.oldLeft || newTop !== node.dataset.oldTop) {
+                            movedNodes.push({
+                                nodeId: node.id,
+                                oldLeft: node.dataset.oldLeft,
+                                oldTop: node.dataset.oldTop,
+                                newLeft: newLeft,
+                                newTop: newTop
+                            });
+                        }
+                        
+                        delete node.dataset.oldLeft;
+                        delete node.dataset.oldTop;
+                    }
+                });
+                
+                if (movedNodes.length > 0) {
+                    saveUndoState('moveNodes', { nodes: movedNodes });
+                }
+                
+                isDragging = false;
+                // Re-center all nodes after dragging
+                setTimeout(centerAllNodes, 10);
+            }
+            
+            if (isPanning) {
+                isPanning = false;
+                container.style.cursor = '';
+            }
+            
+            if (isSelecting && selectionBox) {
+                isSelecting = false;
+                selectionBox.remove();
+                selectionBox = null;
+            }
+            
+            drawConnections();
+        }
+
+        function handleContextMenu(e) {
+            e.preventDefault();
+            const node = e.target.closest('.node');
+            
+            if (node) {
+                contextNode = node;
+                showContextMenu(e.clientX, e.clientY);
+            }
+        }
+
+        function handleKeyDown(e) {
+            // Check if we're editing text
+            const isEditingText = e.target.contentEditable === 'true' || 
+                                 e.target.tagName === 'INPUT' || 
+                                 e.target.tagName === 'TEXTAREA';
+            
+            if (e.key === 'Delete' && (selectedNode || selectedNodes.size > 0) && !isEditingText) {
+                deleteNode();
+            } else if (e.key === 'Escape') {
+                deselectAll();
+                hideContextMenu();
+            } else if (e.ctrlKey && e.key === 's') {
+                e.preventDefault();
+                saveLayout();
+            } else if (e.ctrlKey && e.key === 'z') {
+                e.preventDefault();
+                undo();
+            } else if (e.key === ' ' && !isEditingText) {
+                e.preventDefault();
+                e.stopPropagation();
+                frameToView();
+                return false;
+            } else if (e.ctrlKey && e.key === 'a' && !isEditingText) {
+                e.preventDefault();
+                // Select all nodes
+                document.querySelectorAll('.node').forEach(node => {
+                    selectNode(node, true);
+                });
+            }
+        }
+
+        function handleKeyUp(e) {
+            // No longer needed for spacebar functionality
+        }
+
+        function handleDocumentClick(e) {
+            // Hide context menu
+            hideContextMenu();
+            
+            // Check if we're clicking outside an editing node
+            const clickedNode = e.target.closest('.node');
+            
+            // Find any node that's currently being edited
+            document.querySelectorAll('.node').forEach(node => {
+                if (node.isEditing && node !== clickedNode) {
+                    // Exit edit mode for this node
+                    node.blur();
+                    node.isEditing = false;
+                    node.contentEditable = false;
+                }
+            });
+        }
+
+        function selectNode(node, addToSelection = false) {
+            if (!addToSelection) {
+                deselectAll();
+            }
+            selectedNode = node;
+            selectedNodes.add(node);
+            node.classList.add('selected');
+        }
+
+        function deselectAll() {
+            document.querySelectorAll('.node').forEach(n => {
+                n.classList.remove('selected');
+            });
+            selectedNode = null;
+            selectedNodes.clear();
+        }
+
+        function createConnection(from, to) {
+            const connectionId = `${from.id || from.dataset.id}-${to.id || to.dataset.id}`;
+            
+            if (connections.find(c => c.id === connectionId || c.id.split('-').reverse().join('-') === connectionId)) {
+                return;
+            }
+            
+            connections.push({
+                id: connectionId,
+                from: from,
+                to: to
+            });
+            
+            // Save undo state
+            saveUndoState('createConnection', {
+                connectionId: connectionId,
+                fromId: from.id,
+                toId: to.id
+            });
+            
+            updateStatus();
+            drawConnections();
+        }
+
+        function drawConnections() {
+            if (!ctx) return;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            
+            // Set line styles accounting for zoom
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 2;
+            
+            connections.forEach(conn => {
+                if (conn.from && conn.to) {
+                    drawConnection(conn.from, conn.to);
+                }
+            });
+            
+            ctx.restore();
+        }
+
+        function drawConnection(from, to) {
+            // Get node positions directly from their style properties
+            const fromLeft = parseInt(from.style.left) + from.offsetWidth / 2;
+            const fromTop = parseInt(from.style.top) + from.offsetHeight / 2;
+            const toLeft = parseInt(to.style.left) + to.offsetWidth / 2;
+            const toTop = parseInt(to.style.top) + to.offsetHeight / 2;
+            
+            ctx.beginPath();
+            ctx.moveTo(fromLeft, fromTop);
+            ctx.lineTo(toLeft, toTop);
+            ctx.stroke();
+        }
+
+        function drawConnectionPreview(e) {
+            if (!connectionStart) return;
+            
+            const containerRect = container.getBoundingClientRect();
+            const scrollLeft = container.scrollLeft;
+            const scrollTop = container.scrollTop;
+            
+            // Get start node center position in workspace coordinates
+            const startLeft = parseInt(connectionStart.style.left) + connectionStart.offsetWidth / 2;
+            const startTop = parseInt(connectionStart.style.top) + connectionStart.offsetHeight / 2;
+            
+            // Convert mouse position to workspace coordinates
+            const mouseX = (e.clientX - containerRect.left + scrollLeft) / zoomLevel;
+            const mouseY = (e.clientY - containerRect.top + scrollTop) / zoomLevel;
+            
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            
+            ctx.beginPath();
+            ctx.moveTo(startLeft, startTop);
+            ctx.lineTo(mouseX, mouseY);
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+
+        function showContextMenu(x, y) {
+            const menu = document.getElementById('contextMenu');
+            menu.style.display = 'block';
+            menu.style.left = x + 'px';
+            menu.style.top = y + 'px';
+            
+            const rect = menu.getBoundingClientRect();
+            if (rect.right > window.innerWidth) {
+                menu.style.left = (x - rect.width) + 'px';
+            }
+            if (rect.bottom > window.innerHeight) {
+                menu.style.top = (y - rect.height) + 'px';
+            }
+        }
+
+        function hideContextMenu() {
+            document.getElementById('contextMenu').style.display = 'none';
+            contextNode = null;
+        }
+
+        function duplicateNode() {
+            if (!contextNode) return;
+            
+            const content = contextNode.textContent;
+            const type = Array.from(contextNode.classList).find(c => 
+                ['goal', 'category', 'project', 'task'].includes(c)
+            );
+            
+            const newNode = document.createElement('div');
+            newNode.className = contextNode.className;
+            newNode.id = `node-${nodeIdCounter++}`;
+            newNode.style.left = (parseInt(contextNode.style.left) + 50) + 'px';
+            newNode.style.top = (parseInt(contextNode.style.top) + 50) + 'px';
+            newNode.textContent = content;
+            
+            newNode.addEventListener('mousedown', (e) => handleNodeMouseDown(e, newNode));
+            newNode.addEventListener('dblclick', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                newNode.isEditing = true;
+                newNode.contentEditable = true;
+                newNode.focus();
+            });
+            newNode.addEventListener('blur', () => {
+                newNode.isEditing = false;
+                newNode.contentEditable = false;
+                // Save text changes for undo
+                if (newNode.dataset.previousText && newNode.dataset.previousText !== newNode.textContent) {
+                    saveUndoState('editText', {
+                        nodeId: newNode.id,
+                        oldText: newNode.dataset.previousText,
+                        newText: newNode.textContent
+                    });
+                }
+                newNode.dataset.previousText = newNode.textContent;
+            });
+            newNode.addEventListener('focus', () => {
+                newNode.dataset.previousText = newNode.textContent;
+            });
+            newNode.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    newNode.blur();
+                }
+                e.stopPropagation();
+            });
+            
+            workspace.appendChild(newNode);
+            selectNode(newNode);
+            hideContextMenu();
+            updateStatus();
+        }
+
+        function changeNodeType(newType) {
+            if (!contextNode) return;
+            
+            const wasSelected = contextNode.classList.contains('selected');
+            contextNode.className = `node ${newType}`;
+            if (wasSelected) {
+                contextNode.classList.add('selected');
+            }
+            
+            hideContextMenu();
+        }
+
+        function setPriority(priority) {
+            if (!selectedNode && selectedNodes.size === 0) {
+                alert('Please select a node first');
+                return;
+            }
+            
+            // Apply priority to all selected nodes
+            const nodesToUpdate = selectedNodes.size > 0 ? Array.from(selectedNodes) : [selectedNode];
+            
+            nodesToUpdate.forEach(node => {
+                node.classList.remove('urgent', 'high');
+                node.style.border = '';
+                
+                if (priority === 'urgent') {
+                    node.style.border = '3px solid #ef4444';
+                } else if (priority === 'high') {
+                    node.style.border = '3px solid #f59e0b';
+                }
+            });
+            
+            document.querySelectorAll('[id^="priority-"]').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`priority-${priority}`).classList.add('active');
+        }
+
+        function toggleControls() {
+            const controls = document.getElementById('controls');
+            const helpPanel = document.querySelector('.help-panel');
+            const btn = document.querySelector('.toggle-btn');
+            
+            controls.classList.toggle('minimized');
+            helpPanel.classList.toggle('minimized');
+            
+            if (controls.classList.contains('minimized')) {
+                btn.innerHTML = '▲ Show Controls';
+            } else {
+                btn.innerHTML = '▼ Hide Controls';
+            }
+        }
+
+        function updateStatus() {
+            const nodeCount = document.querySelectorAll('.node').length;
+            document.getElementById('status').textContent = `Nodes: ${nodeCount} | Connections: ${connections.length}`;
+        }
+
+        function frameToView() {
+            const nodes = document.querySelectorAll('.node');
+            if (nodes.length === 0) return;
+            
+            // Find the bounds of all nodes
+            let minX = Infinity, minY = Infinity;
+            let maxX = -Infinity, maxY = -Infinity;
+            
+            nodes.forEach(node => {
+                const left = parseInt(node.style.left);
+                const top = parseInt(node.style.top);
+                const right = left + node.offsetWidth;
+                const bottom = top + node.offsetHeight;
+                
+                minX = Math.min(minX, left);
+                minY = Math.min(minY, top);
+                maxX = Math.max(maxX, right);
+                maxY = Math.max(maxY, bottom);
+            });
+            
+            // Add padding
+            const padding = 50;
+            minX -= padding;
+            minY -= padding;
+            maxX += padding;
+            maxY += padding;
+            
+            // Calculate required zoom to fit all nodes
+            const containerRect = container.getBoundingClientRect();
+            const requiredWidth = maxX - minX;
+            const requiredHeight = maxY - minY;
+            
+            const zoomX = containerRect.width / requiredWidth;
+            const zoomY = containerRect.height / requiredHeight;
+            let newZoom = Math.min(zoomX, zoomY);
+            
+            // Clamp zoom between 30% and 300%
+            newZoom = Math.max(0.3, Math.min(3, newZoom));
+            
+            // Round to nearest 5%
+            newZoom = Math.round(newZoom * 20) / 20;
+            
+            // Apply zoom
+            zoomLevel = newZoom;
+            workspace.style.transform = `scale(${zoomLevel})`;
+            workspace.style.transformOrigin = '0 0';
+            canvas.style.transform = `scale(${zoomLevel})`;
+            canvas.style.transformOrigin = '0 0';
+            
+            // Center the content
+            const scaledWidth = (maxX - minX) * zoomLevel;
+            const scaledHeight = (maxY - minY) * zoomLevel;
+            
+            const scrollX = minX * zoomLevel - (containerRect.width - scaledWidth) / 2;
+            const scrollY = minY * zoomLevel - (containerRect.height - scaledHeight) / 2;
+            
+            container.scrollLeft = Math.max(0, scrollX);
+            container.scrollTop = Math.max(0, scrollY);
+            
+            updateZoomDisplay();
+            drawConnections();
+        }
+
+        function saveUndoState(action, data) {
+            undoStack.push({
+                action: action,
+                data: data,
+                timestamp: Date.now()
+            });
+            
+            // Limit undo stack size
+            if (undoStack.length > maxUndoSteps) {
+                undoStack.shift();
+            }
+        }
+        
+        function undo() {
+            if (undoStack.length === 0) return;
+            
+            const lastAction = undoStack.pop();
+            
+            switch (lastAction.action) {
+                case 'addNode':
+                    // Remove the added node
+                    const addedNode = document.getElementById(lastAction.data.nodeId);
+                    if (addedNode) {
+                        connections = connections.filter(conn => 
+                            conn.from !== addedNode && conn.to !== addedNode
+                        );
+                        addedNode.remove();
+                    }
+                    break;
+                    
+                case 'deleteNode':
+                    // Recreate the deleted node
+                    const node = document.createElement('div');
+                    node.className = lastAction.data.className;
+                    node.id = lastAction.data.id;
+                    node.style.left = lastAction.data.left;
+                    node.style.top = lastAction.data.top;
+                    node.style.border = lastAction.data.border || '';
+                    node.textContent = lastAction.data.text;
+                    
+                    node.addEventListener('mousedown', (e) => handleNodeMouseDown(e, node));
+                    node.addEventListener('dblclick', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        node.isEditing = true;
+                        node.contentEditable = true;
+                        node.focus();
+                    });
+                    node.addEventListener('blur', () => {
+                        node.isEditing = false;
+                        node.contentEditable = false;
+                        // Save text changes for undo
+                        if (node.dataset.previousText && node.dataset.previousText !== node.textContent) {
+                            saveUndoState('editText', {
+                                nodeId: node.id,
+                                oldText: node.dataset.previousText,
+                                newText: node.textContent
+                            });
+                        }
+                        node.dataset.previousText = node.textContent;
+                    });
+                    node.addEventListener('focus', () => {
+                        node.dataset.previousText = node.textContent;
+                    });
+                    node.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            node.blur();
+                        }
+                        e.stopPropagation();
+                    });
+                    
+                    workspace.appendChild(node);
+                    
+                    // Restore connections
+                    if (lastAction.data.connections) {
+                        lastAction.data.connections.forEach(conn => {
+                            const fromNode = document.getElementById(conn.fromId);
+                            const toNode = document.getElementById(conn.toId);
+                            if (fromNode && toNode) {
+                                connections.push({
+                                    id: conn.id,
+                                    from: fromNode,
+                                    to: toNode
+                                });
+                            }
+                        });
+                    }
+                    break;
+                    
+                case 'moveNode':
+                    // Move node back to previous position
+                    const movedNode = document.getElementById(lastAction.data.nodeId);
+                    if (movedNode) {
+                        movedNode.style.left = lastAction.data.oldLeft;
+                        movedNode.style.top = lastAction.data.oldTop;
+                    }
+                    break;
+                    
+                case 'moveNodes':
+                    // Move multiple nodes back to previous positions
+                    lastAction.data.nodes.forEach(nodeData => {
+                        const node = document.getElementById(nodeData.nodeId);
+                        if (node) {
+                            node.style.left = nodeData.oldLeft;
+                            node.style.top = nodeData.oldTop;
+                        }
+                    });
+                    break;
+                    
+                case 'createConnection':
+                    // Remove the created connection
+                    connections = connections.filter(conn => conn.id !== lastAction.data.connectionId);
+                    break;
+                    
+                case 'deleteConnection':
+                    // Restore the deleted connection
+                    const fromNode = document.getElementById(lastAction.data.fromId);
+                    const toNode = document.getElementById(lastAction.data.toId);
+                    if (fromNode && toNode) {
+                        connections.push({
+                            id: lastAction.data.connectionId,
+                            from: fromNode,
+                            to: toNode
+                        });
+                    }
+                    break;
+                    
+                case 'editText':
+                    // Restore previous text
+                    const editedNode = document.getElementById(lastAction.data.nodeId);
+                    if (editedNode) {
+                        editedNode.textContent = lastAction.data.oldText;
+                    }
+                    break;
+            }
+            
+            updateStatus();
+            drawConnections();
+            centerAllNodes();
+        }
+
+        function exportData() {
+            const nodeData = [];
+            document.querySelectorAll('.node').forEach(node => {
+                const hasUrgent = node.style.border.includes('#ef4444');
+                const hasHigh = node.style.border.includes('#f59e0b');
+                
+                nodeData.push({
+                    id: node.id,
+                    type: Array.from(node.classList).find(c => ['goal', 'category', 'project', 'task'].includes(c)),
+                    text: node.textContent,
+                    x: parseInt(node.style.left),
+                    y: parseInt(node.style.top),
+                    priority: hasUrgent ? 'urgent' : hasHigh ? 'high' : 'normal'
+                });
+            });
+            
+            const data = {
+                nodes: nodeData,
+                connections: connections.map(c => ({
+                    from: c.from.id,
+                    to: c.to.id
+                }))
+            };
+            
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'task-organizer-data.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function saveLayout() {
+            const nodeData = [];
+            document.querySelectorAll('.node').forEach(node => {
+                const hasUrgent = node.style.border.includes('#ef4444');
+                const hasHigh = node.style.border.includes('#f59e0b');
+                
+                nodeData.push({
+                    id: node.id,
+                    type: Array.from(node.classList).find(c => ['goal', 'category', 'project', 'task'].includes(c)),
+                    text: node.textContent,
+                    x: parseInt(node.style.left),
+                    y: parseInt(node.style.top),
+                    priority: hasUrgent ? 'urgent' : hasHigh ? 'high' : 'normal'
+                });
+            });
+            
+            const data = {
+                nodes: nodeData,
+                connections: connections.map(c => ({
+                    from: c.from.id,
+                    to: c.to.id
+                })),
+                zoom: zoomLevel,
+                scroll: {
+                    x: container.scrollLeft,
+                    y: container.scrollTop
+                }
+            };
+            
+            localStorage.setItem('taskTreeLayout', JSON.stringify(data));
+            alert('Layout saved successfully!');
+        }
+
+        function loadLayout() {
+            const saved = localStorage.getItem('taskTreeLayout');
+            if (!saved) {
+                alert('No saved layout found');
+                return;
+            }
+            
+            if (confirm('This will replace the current layout. Continue?')) {
+                const data = JSON.parse(saved);
+                
+                document.querySelectorAll('.node').forEach(n => n.remove());
+                connections = [];
+                
+                data.nodes.forEach(nodeData => {
+                    const node = document.createElement('div');
+                    node.className = `node ${nodeData.type}`;
+                    node.id = nodeData.id;
+                    node.style.left = nodeData.x + 'px';
+                    node.style.top = nodeData.y + 'px';
+                    node.contentEditable = true;
+                    node.textContent = nodeData.text;
+                    
+                    if (nodeData.priority === 'urgent') {
+                        node.style.border = '3px solid #ef4444';
+                    } else if (nodeData.priority === 'high') {
+                        node.style.border = '3px solid #f59e0b';
+                    }
+                    
+                    node.addEventListener('mousedown', (e) => handleNodeMouseDown(e, node));
+                    node.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            node.blur();
+                        }
+                        e.stopPropagation();
+                    });
+                    
+                    workspace.appendChild(node);
+                });
+                
+                if (data.connections) {
+                    data.connections.forEach(conn => {
+                        const fromNode = document.getElementById(conn.from);
+                        const toNode = document.getElementById(conn.to);
+                        if (fromNode && toNode) {
+                            createConnection(fromNode, toNode);
+                        }
+                    });
+                }
+                
+                if (data.zoom) {
+                    zoomLevel = data.zoom;
+                    workspace.style.transform = `scale(${zoomLevel})`;
+                    updateZoomDisplay();
+                }
+                
+                if (data.scroll) {
+                    container.scrollLeft = data.scroll.x;
+                    container.scrollTop = data.scroll.y;
+                }
+                
+                updateStatus();
+                drawConnections();
+                alert('Layout loaded successfully!');
+            }
+        }
+
+        function clearAll() {
+            if (confirm('Are you sure you want to clear all nodes and connections?')) {
+                document.querySelectorAll('.node').forEach(n => n.remove());
+                connections = [];
+                selectedNode = null;
+                drawConnections();
+                updateStatus();
+            }
+        }
+
+        function exportHTML() {
+            const htmlContent = document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'task-organizer.html';
+            a.click();
+            URL.revokeObjectURL(url);
+            
+            alert('HTML file downloaded! You can now use this offline.');
+        }
+
+        function deleteNode() {
+            if (!selectedNode && !contextNode && selectedNodes.size === 0) return;
+            
+            let nodesToDelete = [];
+            
+            if (contextNode) {
+                nodesToDelete = [contextNode];
+            } else if (selectedNodes.size > 0) {
+                nodesToDelete = Array.from(selectedNodes);
+            } else if (selectedNode) {
+                nodesToDelete = [selectedNode];
+            }
+            
+            // Save undo state
+            const deletedNodesData = nodesToDelete.map(node => {
+                const connectedConnections = connections.filter(conn => 
+                    conn.from === node || conn.to === node
+                ).map(conn => ({
+                    id: conn.id,
+                    fromId: conn.from.id,
+                    toId: conn.to.id
+                }));
+                
+                return {
+                    id: node.id,
+                    className: node.className,
+                    left: node.style.left,
+                    top: node.style.top,
+                    border: node.style.border,
+                    text: node.textContent,
+                    connections: connectedConnections
+                };
+            });
+            
+            saveUndoState('deleteNodes', { nodes: deletedNodesData });
+            
+            // Remove connections for all nodes to be deleted
+            nodesToDelete.forEach(node => {
+                connections = connections.filter(conn => 
+                    conn.from !== node && conn.to !== node
+                );
+                node.remove();
+            });
+            
+            selectedNode = null;
+            selectedNodes.clear();
+            contextNode = null;
+            drawConnections();
+            updateStatus();
+            
+            // Re-center remaining nodes
+            setTimeout(centerAllNodes, 10);
+        }
+
+        function centerAllNodes() {
+            const nodes = document.querySelectorAll('.node');
+            if (nodes.length === 0) return;
+            
+            // Find the bounds of all nodes
+            let minX = Infinity, minY = Infinity;
+            let maxX = -Infinity, maxY = -Infinity;
+            
+            nodes.forEach(node => {
+                const left = parseInt(node.style.left);
+                const top = parseInt(node.style.top);
+                const right = left + node.offsetWidth;
+                const bottom = top + node.offsetHeight;
+                
+                minX = Math.min(minX, left);
+                minY = Math.min(minY, top);
+                maxX = Math.max(maxX, right);
+                maxY = Math.max(maxY, bottom);
+            });
+            
+            // Calculate current center of all nodes
+            const currentCenterX = (minX + maxX) / 2;
+            const currentCenterY = (minY + maxY) / 2;
+            
+            // Calculate canvas center (in workspace coordinates)
+            const canvasCenterX = (window.innerWidth * 4) / 2; // 400vw / 2
+            const canvasCenterY = (window.innerHeight * 4) / 2; // 400vh / 2
+            
+            // Calculate offset needed to center nodes
+            const offsetX = canvasCenterX - currentCenterX;
+            const offsetY = canvasCenterY - currentCenterY;
+            
+            // Move all nodes by the offset
+            nodes.forEach(node => {
+                const currentLeft = parseInt(node.style.left);
+                const currentTop = parseInt(node.style.top);
+                node.style.left = (currentLeft + offsetX) + 'px';
+                node.style.top = (currentTop + offsetY) + 'px';
+            });
+            
+            // Redraw connections
+            drawConnections();
+        }
+
+        function addNode(type) {
+            const node = document.createElement('div');
+            node.className = `node ${type}`;
+            node.id = `node-${nodeIdCounter++}`;
+            
+            // Calculate position in viewport center accounting for zoom and scroll
+            const containerRect = container.getBoundingClientRect();
+            const scrollX = container.scrollLeft;
+            const scrollY = container.scrollTop;
+            
+            const centerX = (containerRect.width / 2 + scrollX) / zoomLevel;
+            const centerY = (containerRect.height / 2 + scrollY) / zoomLevel;
+            
+            node.style.left = (centerX - 60) + 'px';
+            node.style.top = (centerY - 20) + 'px';
+            node.textContent = `New ${type.charAt(0).toUpperCase() + type.slice(1)}`;
+            
+            node.addEventListener('mousedown', (e) => handleNodeMouseDown(e, node));
+            node.addEventListener('dblclick', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                node.isEditing = true;
+                node.contentEditable = true;
+                node.focus();
+            });
+            node.addEventListener('blur', () => {
+                node.isEditing = false;
+                node.contentEditable = false;
+                // Save text changes for undo
+                if (node.dataset.previousText && node.dataset.previousText !== node.textContent) {
+                    saveUndoState('editText', {
+                        nodeId: node.id,
+                        oldText: node.dataset.previousText,
+                        newText: node.textContent
+                    });
+                }
+                node.dataset.previousText = node.textContent;
+            });
+            node.addEventListener('focus', () => {
+                node.dataset.previousText = node.textContent;
+            });
+            node.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    node.blur();
+                }
+                e.stopPropagation();
+            });
+            
+            workspace.appendChild(node);
+            selectNode(node);
+            updateStatus();
+            
+            // Save undo state
+            saveUndoState('addNode', {
+                nodeId: node.id
+            });
+            
+            // Center all nodes after adding new one
+            setTimeout(centerAllNodes, 10);
+        }
+
+        // Initialize
+        function init() {
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            setupEventListeners();
+            
+            // Make existing nodes interactive
+            document.querySelectorAll('.node').forEach((node, index) => {
+                node.id = `node-${index}`;
+                node.addEventListener('mousedown', (e) => handleNodeMouseDown(e, node));
+                node.addEventListener('dblclick', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    node.isEditing = true;
+                    node.contentEditable = true;
+                    node.focus();
+                });
+                node.addEventListener('blur', () => {
+                    node.isEditing = false;
+                    node.contentEditable = false;
+                    // Save text changes for undo
+                    if (node.dataset.previousText && node.dataset.previousText !== node.textContent) {
+                        saveUndoState('editText', {
+                            nodeId: node.id,
+                            oldText: node.dataset.previousText,
+                            newText: node.textContent
+                        });
+                    }
+                    node.dataset.previousText = node.textContent;
+                });
+                node.addEventListener('focus', () => {
+                    node.dataset.previousText = node.textContent;
+                });
+                node.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        node.blur();
+                    }
+                    e.stopPropagation();
+                });
+            });
+            
+            nodeIdCounter = document.querySelectorAll('.node').length;
+            
+            // Create default connections
+            setTimeout(() => {
+                const nodes = document.querySelectorAll('.node');
+                
+                // Main goal to categories
+                createConnection(nodes[0], nodes[1]); // Goal to Pre-Course
+                createConnection(nodes[0], nodes[2]); // Goal to Weekly Modules
+                createConnection(nodes[0], nodes[3]); // Goal to Ongoing
+                
+                // Pre-Course connections
+                createConnection(nodes[1], nodes[4]); // Pre-Course to Infrastructure
+                createConnection(nodes[1], nodes[5]); // Pre-Course to Demo Prep
+                
+                // Infrastructure to tasks
+                createConnection(nodes[4], nodes[6]); // to Update syllabus
+                createConnection(nodes[4], nodes[7]); // to Setup LMS
+                createConnection(nodes[4], nodes[8]); // to Install software
+                createConnection(nodes[4], nodes[9]); // to Test VR
+                
+                // Demo Prep to tasks
+                createConnection(nodes[5], nodes[10]); // to Week 1 demo
+                createConnection(nodes[5], nodes[11]); // to Create rubrics
+                createConnection(nodes[5], nodes[12]); // to Ice breaker
+                createConnection(nodes[5], nodes[13]); // to Installation tutorial
+                
+                // Weekly Modules to projects
+                createConnection(nodes[2], nodes[14]); // to Week 1-3
+                createConnection(nodes[2], nodes[15]); // to Week 4-6
+                createConnection(nodes[2], nodes[16]); // to Week 7
+                createConnection(nodes[2], nodes[17]); // to Week 8-10
+                createConnection(nodes[2], nodes[18]); // to Week 11-12
+                createConnection(nodes[2], nodes[19]); // to Week 13-14
+                createConnection(nodes[2], nodes[20]); // to Week 15
+                
+                // Week connections to tasks
+                createConnection(nodes[14], nodes[21]); // Week 1-3 to Review
+                createConnection(nodes[14], nodes[22]); // Week 1-3 to Modifier
+                createConnection(nodes[14], nodes[23]); // Week 1-3 to Rim
+                createConnection(nodes[14], nodes[24]); // Week 1-3 to Hard surface
+                
+                createConnection(nodes[15], nodes[25]); // Week 4-6 to Materials
+                createConnection(nodes[15], nodes[26]); // Week 4-6 to UV
+                createConnection(nodes[15], nodes[27]); // Week 4-6 to VR Review
+                createConnection(nodes[15], nodes[28]); // Week 4-6 to Details
+                
+                createConnection(nodes[16], nodes[29]); // Week 7 to Environment
+                createConnection(nodes[16], nodes[30]); // Week 7 to 3 Renders
+                
+                createConnection(nodes[17], nodes[31]); // Week 8-10 to Rigging
+                createConnection(nodes[17], nodes[32]); // Week 8-10 to Animation
+                createConnection(nodes[17], nodes[33]); // Week 8-10 to Camera
+                createConnection(nodes[17], nodes[34]); // Week 8-10 to VR Review 2
+                
+                createConnection(nodes[18], nodes[35]); // Week 11-12 to Lighting
+                createConnection(nodes[18], nodes[36]); // Week 11-12 to Physics
+                
+                createConnection(nodes[19], nodes[37]); // Week 13-14 to AI
+                createConnection(nodes[19], nodes[38]); // Week 13-14 to Render
+                
+                createConnection(nodes[20], nodes[39]); // Week 15 to Final animation
+                createConnection(nodes[20], nodes[40]); // Week 15 to Presentations
+                
+                // Ongoing connections
+                createConnection(nodes[3], nodes[41]); // Ongoing to Weekly Admin
+                createConnection(nodes[3], nodes[42]); // Ongoing to Assessment
+                
+                createConnection(nodes[41], nodes[43]); // Admin to Attendance
+                createConnection(nodes[41], nodes[44]); // Admin to Office hours
+                createConnection(nodes[41], nodes[45]); // Admin to Email
+                createConnection(nodes[41], nodes[46]); // Admin to Backups
+                
+                createConnection(nodes[42], nodes[47]); // Assessment to Grading
+                createConnection(nodes[42], nodes[48]); // Assessment to Progress
+                createConnection(nodes[42], nodes[49]); // Assessment to Feedback
+                createConnection(nodes[42], nodes[50]); // Assessment to Resources
+                
+                // Sequential connections between week groups
+                createConnection(nodes[14], nodes[15]); // Week 1-3 to Week 4-6
+                createConnection(nodes[15], nodes[16]); // Week 4-6 to Week 7
+                createConnection(nodes[16], nodes[17]); // Week 7 to Week 8-10
+                createConnection(nodes[17], nodes[18]); // Week 8-10 to Week 11-12
+                createConnection(nodes[18], nodes[19]); // Week 11-12 to Week 13-14
+                createConnection(nodes[19], nodes[20]); // Week 13-14 to Week 15
+                
+                updateStatus();
+                drawConnections();
+                
+                // Center all nodes after creating connections
+                centerAllNodes();
+                
+                // Frame to view after centering
+                setTimeout(frameToView, 100);
+            }, 100);
+            
+            updateStatus();
+            updateZoomDisplay();
+        }
+
+        // Start the app
+        init();
+    </script>
+
+</body></html>
